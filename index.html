@@ -42,7 +42,30 @@ const money=n=>new Intl.NumberFormat("fr-DZ").format(n)+" دج";
 const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function init(){if(db){let {data,error}=await db.from("products").select("*").eq("active",true).order("created_at",{ascending:false});if(!error)products=data||[]}renderProducts()}
 function renderProducts(){let q=document.getElementById("search").value.toLowerCase(),c=document.getElementById("category").value;let arr=products.filter(p=>(c==="الكل"||p.category===c)&&p.name.toLowerCase().includes(q));document.getElementById("products").innerHTML=arr.map(p=>`<article class="card"><div class="pic">${p.image_url?`<img src="${safe(p.image_url)}">`:safe(p.emoji||"✨")}</div><div class="info"><small>${safe(p.category)}</small><h3>${safe(p.name)}</h3><div class="price">${money(p.price)}</div><button class="btn dark" onclick="addCart('${p.id}')">أضف إلى السلة</button></div></article>`).join("")||"لا توجد منتجات حالياً"}
-function addCart(id){cart[id]=(cart[id]||0)+1;document.getElementById("cartCount").textContent=Object.values(cart).reduce((a,b)=>a+b,0)}
+function openProduct(id){
+ let p=products.find(x=>String(x.id)===String(id));
+ if(!p)return;
+
+ let images=p.image_urls||[];
+ if(!images.length&&p.image_url)images=[p.image_url];
+
+ let content=`
+ <div class="product-details">
+  <button class="tab" onclick="renderProducts()">رجوع للمنتجات</button>
+  <div class="gallery">
+   ${images.map((url,i)=>`
+    <img src="${safe(url)}" onclick="document.getElementById('mainProductImage').src=this.src">
+   `).join("")}
+   <img id="mainProductImage" src="${safe(images[0]||"")}" style="width:100%;max-height:400px;object-fit:contain">
+  </div>
+  <h2>${safe(p.name)}</h2>
+  <h3>${money(p.price)}</h3>
+  <p>${safe(p.description||"")}</p>
+  <button class="btn dark" onclick="addCart('${p.id}')">أضف إلى السلة</button>
+ </div>`;
+
+ document.getElementById("products").innerHTML=content;
+}
 function openCart(){drawCart();document.getElementById("cart").classList.remove("hidden")}function closeCart(){document.getElementById("cart").classList.add("hidden")}
 function drawCart(){let total=0;document.getElementById("cartLines").innerHTML=Object.entries(cart).map(([id,n])=>{let p=products.find(x=>String(x.id)===id);if(!p)return "";total+=p.price*n;return `<p>${safe(p.name)} × ${n} — ${money(p.price*n)} <button onclick="cart['${id}']--;if(cart['${id}']<=0)delete cart['${id}'];drawCart()">−</button></p>`}).join("")||"السلة فارغة";document.getElementById("cartTotal").textContent="المجموع: "+money(total)}
   async function checkout(){let entries=Object.entries(cart).filter(x=>x[1]>0);if(!entries.length)return alert("السلة فارغة");let name=buyerName.value.trim(),phone=buyerPhone.value.trim(),address=buyerAddress.value.trim();if(!name||!phone||!address)return alert("أكمل الاسم والهاتف والعنوان");let lines=entries.map(([id,n])=>{let p=products.find(x=>String(x.id)===id);return `${p.name} × ${n} = ${money(p.price*n)}`}),total=entries.reduce((s,[id,n])=>s+products.find(p=>String(p.id)===id).price*n,0);let order={customer_name:name,phone,address,items:entries.map(([id,n])=>({product_id:id,quantity:n})),items_text:lines.join("\n"),total,status:"new",payment_method:"الدفع عند الاستلام"};if(db){let {error}=await db.from("orders").insert(order);if(error)alert("تعذر حفظ الطلب في قاعدة البيانات: "+error.message)}let msg=`طلب جديد من LE ROI ACCESSOIRE\nالاسم: ${name}\nالهاتف: ${phone}\nالعنوان: ${address}\n${lines.join("\n")}\nالمجموع: ${money(total)}\nالدفع عند الاستلام`;cart={};document.getElementById("cartCount").textContent="0";closeCart()}
